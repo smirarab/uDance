@@ -155,7 +155,6 @@ else:
             '''
                 cp {input_bbone} {output.bbone}
             '''
-
 rule placement_prep:
     input: b = bbone,
            ind = trimalndir
@@ -175,6 +174,28 @@ rule placement_prep:
         """
             (
             bash uDance/create_concat_alignment.sh {input.ind} {input.b} {outdir} {params.char} {resources.cpus} {params.f} {params.m} {params.b} {params.v} {params.filtering}
+            ) >> {udance_logpath} 2>&1            
+        """
+
+rule krepp_index:
+    input: tree = tre,
+           in = aln 
+    output: krepp_index=os.path.join(wdr, config["krepp_config"]["index"])
+    params: index_name=config["krepp_config"]["index"],
+            kmer_len=config["krepp_config"]["kmer_len"],
+            partitions=config["krepp_config"]["partitions"],
+            num_threads=config["krepp_config"]["num_threads"],
+            num_proc=config["krepp_config"]["num_proc"]
+			ref_genomes=config["krep_config"]["backbone_direc_krepp"]
+			krepp_input=config["krepp_config"]["input_file_name"]
+    resources: cpus=config["resources"]["cores"],
+               mem_mb=config["resources"]["large_memory"]
+    #benchmark: "%s/benchmarks/placement_prep.txt" % outdir
+    shell:
+        """
+            (
+			 python uDance/read_backbone.py --sequences {input.in} --ref_direc {f"{wdr}/{params.ref_genomes}"} --krepp_input {f"{wdr}/{params.krepp_input}"}
+             bash uDance/prepare_krepp_index_snkmk.sh {f"{wdr}/{params.krepp_input}"} {f"{wdr}/{params.index_name}"} {input.tree} {params.kmer_len} {params.partitions} {params.num_proc} {params.num_threads}
             ) >> {udance_logpath} 2>&1            
         """
 

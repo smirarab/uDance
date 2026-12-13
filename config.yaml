@@ -8,7 +8,7 @@ chartype: "nuc"
 # "tree": workdir/backbone.nwk is used as the backbone. Therefore genetreeinfer&refine_bb will be skipped
 # "list": workdir/species.txt is used as the list of backbone species. therefore mainlines will be skipped. However,
 # genetreeinfer&refine will still run to get a backbone tree.
-backbone: "de-novo"
+backbone: "tree"
 
 resources:
   # MBs
@@ -28,6 +28,22 @@ mainlines_config:
 
 # backbone filtering is recommended if backbone contains misplaced or noisy sequences
 backbone_filtering: False
+
+krepp_config:
+  # krepp index name: string
+  index: "ukrepp"
+  # kmer length: integer
+  kmer_len: 25
+  # number of krepp partitions: integer
+  partitions: 16
+  # number of processors used: integer
+  num_proc: 4
+  # number of threads: integer
+  num_threads: 36
+  #  
+  backbone_direc_krepp: "ukrepp_ref_genomes"
+  #
+  input_file_name: "ukrepp_input.tsv" 
 
 apples_config:
   # [FM, OLS]
