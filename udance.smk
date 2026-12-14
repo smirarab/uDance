@@ -178,60 +178,84 @@ rule placement_prep:
         """
 
 rule krepp_index:
-    input: tree = tre,
-           in = aln 
-    output: krepp_index=os.path.join(wdr, config["krepp_config"]["index"])
+    input: intre = rules.placement_prep.output.tre,
+           inseq = rules.placement_prep.output.aln,
+    output: krepp_index=directory(os.path.join(outdir, config["krepp_config"]["index"]))
     params: index_name=config["krepp_config"]["index"],
             kmer_len=config["krepp_config"]["kmer_len"],
             partitions=config["krepp_config"]["partitions"],
             num_threads=config["krepp_config"]["num_threads"],
-            num_proc=config["krepp_config"]["num_proc"]
-			ref_genomes=config["krep_config"]["backbone_direc_krepp"]
-			krepp_input=config["krepp_config"]["input_file_name"]
+            num_proc=config["krepp_config"]["num_proc"],
+            minimizer_win=config["krepp_config"]["minimizer_win"]
     resources: cpus=config["resources"]["cores"],
                mem_mb=config["resources"]["large_memory"]
     #benchmark: "%s/benchmarks/placement_prep.txt" % outdir
     shell:
         """
             (
-			 python uDance/read_backbone.py --sequences {input.in} --ref_direc {f"{wdr}/{params.ref_genomes}"} --krepp_input {f"{wdr}/{params.krepp_input}"}
-             bash uDance/prepare_krepp_index_snkmk.sh {f"{wdr}/{params.krepp_input}"} {f"{wdr}/{params.index_name}"} {input.tree} {params.kmer_len} {params.partitions} {params.num_proc} {params.num_threads}
-            ) >> {udance_logpath} 2>&1            
+            partitions={params.partitions}
+			seq 0 $(($partitions - 1)) | xargs -I{{}} -P {params.num_proc} bash -c "krepp index -i {input.inseq} -o {output.krepp_index}  -k {params.kmer_len} -w {params.minimizer_win} --num-threads {params.num_threads} --no-frac -m $partitions -r {{}}"
+            ) >> {udance_logpath} 2>&1         
         """
 
 rule placement:
-    input: aln = os.path.join(outdir,"placement/backbone.fa"),
+    input: 
+           #aln = os.path.join(outdir,"placement/backbone.fa"),
            qry = os.path.join(outdir,"placement/query.fa"),
-           tre = os.path.join(outdir,"placement/backbone.tree")
+           tre = os.path.join(outdir,"placement/backbone.tree"),
+           krepp_idx = rules.krepp_index.output.krepp_index
     output: j=os.path.join(outdir,"placement.jplace")
-    params: f=config["apples_config"]["filter"],
-            m=config["apples_config"]["method"],
-            b=config["apples_config"]["base"],
-            v=config["apples_config"]["overlap"],
-            char=config["chartype"]
+    params: num_threads=config["krepp_config"]["num_threads"]
     resources: cpus=config["resources"]["cores"],
                mem_mb=config["resources"]["large_memory"]
-    benchmark: "%s/benchmarks/placement.txt" % outdir
-    log: out=os.path.join(outdir,"placement/apples2.out"), err=os.path.join(outdir,"placement/apples2.err")
+    #benchmark: "%s/benchmarks/placement.txt" % outdir
+    #log: out=os.path.join(outdir,"placement/krepp.out"), #err=os.path.join(outdir,"placement/krepp.err")
     shell:
         """
             (
-            export MKL_NUM_THREADS=1
-            export NUMEXPR_NUM_THREADS=1
-            export OMP_NUM_THREADS=1
-            if [ "{params.char}" == "nuc" ]; then
-                run_apples.py --exclude -s {input.aln} -q {input.qry} -T {resources.cpus} -V {params.v} \
-                -t {input.tre} -f {params.f} -m {params.m} -b {params.b} -o {output.j} > {log.out} 2> {log.err}
-            else
-                run_apples.py --exclude -p -s {input.aln} -q {input.qry} -T {resources.cpus} -V {params.v} \
-                 -t {input.tre} -f {params.f} -m {params.m} -b {params.b} -o {output.j} > {log.out} 2> {log.err}
-            fi
+            krepp place -i {input.krepp_idx} -q {input.qry} -t {input.tre} -o {output.j} --num-threads {params.num_threads}
             ) >> {udance_logpath} 2>&1            
         """
 
+rule jest_analysis:
+    input: jin = rules.placement.output
+    output: jout = directory(os.path.join(outdir, config["JEST_config"]["out_dir"])),
+            finalj = os.path.join(outdir, f"{config['JEST_config']['out_dir']}/placement_postJEST.jplace")
+    params:
+         write_to_file = "-w" if config["JEST_config"].get("write_to_file",False) else "",
+         method = config["JEST_config"]["method"],
+         kernel_alpha = f'--kernel-alpha {config["JEST_config"]["kernel_alpha"]}' if config["JEST_config"].get("method", "") == "exponential_mode" else "",
+         get_error = "--get-error" if config["JEST_config"].get("get_error", False) else "",
+         edge_error = "--edge-error" if config["JEST_config"].get("edge_error", False) else "",
+         multicopy = "--multicopy" if config["JEST_config"].get("multicopy") else "",
+         genome_mapper = config["JEST_config"]["genome_mapper"],
+         num_threads = config["JEST_config"]["num_threads"],
+         pre_filter_flag = "--pre-filter" if config["JEST_config"].get("pre_filter", False) else "",
+         pre_filter_alpha = config["JEST_config"]["pre_filter_alpha"],
+         keep_all_if_empty = "--keep-all-if-empty" if config["JEST_config"].get("keep_all_if_empty", False) else "",
+         post_filter_flag = "--post-filter" if config["JEST_config"].get("post_filter", False) else "",
+         post_filter_alpha = config["JEST_config"]["post_filter_alpha"],
+         trials = config["JEST_config"]["trials"],
+         random_placements = config["JEST_config"]["random_placements"],
+         random_seed = config["JEST_config"]["random_seed"]
+
+    resources: cpus=config["resources"]["cores"],
+               mem_mb=config["resources"]["large_memory"]
+    shell:
+        """
+            (
+            mkdir -p {output.jout}
+            JEST subgenome-consensus -i {input.jin} {params.write_to_file} -o {output.jout}  {params.get_error} {params.edge_error} --num-threads {params.num_threads} --method {params.method} {params.kernel_alpha} {params.multicopy} --genome-map "{params.genome_mapper}" {params.pre_filter_flag} --pre-alpha {params.pre_filter_alpha} {params.keep_all_if_empty} {params.post_filter_flag} --post-alpha {params.post_filter_alpha} --trials {params.trials} --random-placements {params.random_placements}  --random-seed {params.random_seed}  
+            if [[ "{params.post_filter_flag}" == "--post-filter" ]]; then
+                mv "{output.jout}/placement_postconsensus_filtered.jplace" "{output.jout}/placement_postJEST.jplace"
+            else
+                mv "{output.jout}/placement_subgenome_consensus.jplace" "{output.jout}/placement_postJEST.jplace"
+            fi       
+            ) >> {udance_logpath} 2>&1  
+        """
 
 checkpoint decompose:
-    input: j=os.path.join(outdir,"placement.jplace"), ind=trimalndir
+    input: j=os.path.join(outdir,"jest_analysis/placement_postJEST.jplace"), ind=trimalndir
     output: cst=os.path.join(outdir,"udance/color_spanning_tree.nwk")
     params:
         size=config["prep_config"]["cluster_size"],
