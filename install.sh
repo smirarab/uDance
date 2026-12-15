@@ -25,7 +25,7 @@ else
 	
         source activate udance
         conda activate udance
-        pip install apples==2.0.11 kmeans1d==0.3.1 JEST-Phylo==0.4.13
+        pip install apples==2.0.11 kmeans1d==0.3.1 JEST-Phylo==0.4.13 setuptools==80.0.0 stopit
         # julia needs to download packages during the first run. Let's do it now while we are online :)
         julia $SCRIPTS_DIR/uDance/correction_multi.jl datasmall/alignments/p0309.fasta > /dev/null
         # install astral
