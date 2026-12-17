@@ -83,6 +83,7 @@ def read_tree_newick(newick):
 
             # node label
             else:
+                ei = ''
                 label = ''
                 bracket = None
                 while (
@@ -92,9 +93,16 @@ def read_tree_newick(newick):
                 ):
                     if ts[i] in BRACKET and bracket is None:
                         bracket = ts[i]
+
                     elif bracket is not None and ts[i] == BRACKET[bracket]:
                         bracket = None
-                    label += ts[i]
+                        if ts[i] == "}":
+                            n.edge_length = 0.0
+                            n.edge_index = int(ei)
+                    elif bracket  == "{" and ts[i] != bracket:
+                        ei += ts[i]
+                    else:
+                        label += ts[i]
                     i += 1
                 i -= 1
                 n.label = label

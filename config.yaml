@@ -1,5 +1,5 @@
 # workdir must have a directory named "alignments" with each multiple-sequence alignments in a seperate fasta file.
-workdir: "datasmall"
+workdir: "data"
 # options are ["nuc", "prot"]
 chartype: "nuc"
 
@@ -8,7 +8,7 @@ chartype: "nuc"
 # "tree": workdir/backbone.nwk is used as the backbone. Therefore genetreeinfer&refine_bb will be skipped
 # "list": workdir/species.txt is used as the list of backbone species. therefore mainlines will be skipped. However,
 # genetreeinfer&refine will still run to get a backbone tree.
-backbone: "de-novo"
+backbone: "tree"
 
 resources:
   # MBs
@@ -28,6 +28,48 @@ mainlines_config:
 
 # backbone filtering is recommended if backbone contains misplaced or noisy sequences
 backbone_filtering: False
+
+krepp_config:
+  # krepp index name: string
+  index: "ukrepp"
+  # kmer length: integer
+  kmer_len: 25
+  # minimizer window length: integer ( w < kmer_len + 9)
+  # if minimizer_win == kmer_len then no minimization
+  minimizer_win: 25
+  # number of krepp partitions: integer
+  partitions: 8
+  # number of processors used: integer
+  num_proc: 4
+  # number of threads: integer
+  num_threads: 8
+  #  
+  #backbone_direc_krepp: "ukrepp_ref_genomes"
+  #
+  #input_file_name: "ukrepp_input.tsv" 
+
+JEST_config:
+  out_dir: "jest_analysis"
+  write_to_file: True
+  #method: "exponential_mode"
+  method: "frechet"
+  kernel_alpha: 10.0
+  get_error: False
+  edge_error: False
+  multicopy: False
+  #genome_mapper: "({[A-Za-z0-9]+_[A-Za-z0-9]+})_({[A-Za-z0-9]+})"
+  genome_mapper: "data/query_mapper.tsv"
+  num_threads: 8
+  ## filtering configs
+  pre_filter: True
+  pre_filter_alpha: 1e-3
+  keep_all_if_empty: False
+  post_filter: True
+  post_filter_alpha: 1e-3
+  trials: 10000
+  random_placements: 10
+  random_seed: 48
+  
 
 apples_config:
   # [FM, OLS]
