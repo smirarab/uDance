@@ -38,14 +38,14 @@ for fa in "$ALNDIR"/*; do
 
     if [ -n "$DEDUPDIR" ] && [ -f "$remove_file" ] && [ -s "$remove_file" ]; then
         # backbone: grep backbone taxa, then exclude duplicates
-        seqkit grep -f $OUTDIR/placement/backbone_taxa.txt -w 0 --quiet "$fa" \
+        seqkit grep -f $OUTDIR/placement/backbone_taxa.txt -w 0 -r --quiet "$fa" \
             | seqkit grep -v -f "$remove_file" -w 0 --quiet -o $BBDIR/$gene
         # query: grep non-backbone, then exclude duplicates
-        seqkit grep -v -f $OUTDIR/placement/backbone_taxa.txt -w 0 --quiet "$fa" \
+        seqkit grep -v -f $OUTDIR/placement/backbone_taxa.txt -w 0 -r --quiet "$fa" \
             | seqkit grep -v -f "$remove_file" -w 0 --quiet -o $QDIR/$gene
     else
-        seqkit grep -f $OUTDIR/placement/backbone_taxa.txt -w 0 --quiet "$fa" -o $BBDIR/$gene
-        seqkit grep -v -f $OUTDIR/placement/backbone_taxa.txt -w 0 --quiet "$fa" -o $QDIR/$gene
+        seqkit grep -f $OUTDIR/placement/backbone_taxa.txt -w 0 --quiet "$fa" -r -o $BBDIR/$gene
+        seqkit grep -v -f $OUTDIR/placement/backbone_taxa.txt -w 0 --quiet "$fa" -r -o $QDIR/$gene
     fi
 done
 

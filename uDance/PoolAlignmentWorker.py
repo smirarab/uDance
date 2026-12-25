@@ -34,6 +34,9 @@ class PoolAlignmentWorker:
             not_all_gap = np.logical_or(not_all_gap, (s != b'-'))
         removelist = []
         for k, v in partition_aln.items():
+            # aln_length = len(v)
+            # not_all_gap = np.array([False] * aln_length)
+            # not_all_gap = np.logical_or(not_all_gap, (v != b'-'))
             ungapped = v[not_all_gap]
             if sum(ungapped != b'-') >= 75:
                 partition_aln[k] = ungapped

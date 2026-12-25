@@ -1,51 +1,66 @@
-import json
 import os
 import sys
+from collections import defaultdict
 from multiprocessing import Pool
 
 
-def read_gene_placements(file):
+def split_genome_and_suffix(name):
+    if "-" in name:
+        genome, suffix = name.rsplit("-", 1)
+        return genome, suffix
+    return name, None
+
+
+def read_gene_fasta(file):
     gene = os.path.splitext(os.path.basename(file))[0]
+    by_genome = defaultdict(list)
+
+    raw_name = None
+    seq_chunks = []
+
+    def flush():
+        if raw_name is None:
+            return
+        genome, suffix = split_genome_and_suffix(raw_name)
+        header = f"{gene}-{suffix}" if suffix is not None else gene
+        by_genome[genome].append((header, "".join(seq_chunks)))
+
     with open(file, "r") as f:
-        data = json.load(f)
-    placements = data["placements"]
-    for p in placements:
-        genome = p["n"][0]
-        p["n"][0] = f"{genome}_{gene}"  # or keep `genome` as-is if preferred
-    return placements
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            if line.startswith(">"):
+                flush()
+                raw_name = line[1:].split()[0]
+                seq_chunks = []
+            else:
+                seq_chunks.append(line)
+        flush()
+
+    return dict(by_genome)
 
 
 if __name__ == "__main__":
     gene_directory = sys.argv[1]
-    num_threads = int(sys.argv[2])
-    out_file = os.path.join(gene_directory, "all_genomes.jplace")
+    num_proc = int(sys.argv[2])
+    out_dir = sys.argv[3] if len(sys.argv) > 3 else os.path.join(gene_directory, "genomes")
+    os.makedirs(out_dir, exist_ok=True)
 
     gene_files = [
         os.path.join(gene_directory, f)
         for f in sorted(os.listdir(gene_directory))
-        if f.endswith(".jplace") and os.path.abspath(os.path.join(gene_directory, f)) != os.path.abspath(out_file)
+        if f.endswith((".fa", ".fasta")) and os.path.isfile(os.path.join(gene_directory, f))
     ]
 
-    with open(gene_files[0], "r") as f:
-        template = json.load(f)
+    genomes_to_records = defaultdict(list)
+    with Pool(num_proc) as p:
+        for by_genome in p.map(read_gene_fasta, gene_files):
+            for genome, records in by_genome.items():
+                genomes_to_records[genome].extend(records)
 
-    metadata = template["metadata"]
-    metadata.pop("invocation", None)
-
-    all_placements = []
-    with Pool(num_threads) as p:
-        for placements in p.map(read_gene_placements, gene_files):
-            all_placements.extend(placements)
-
-    metadata["num_queries"] = len(all_placements)
-    combined = {
-        "tree": template["tree"],
-        "version": template["version"],
-        "fields": template["fields"],
-        "metadata": metadata,
-        "placements": all_placements,
-    }
-
-    os.makedirs(os.path.dirname(os.path.abspath(out_file)), exist_ok=True)
-    with open(out_file, "w") as out:
-        json.dump(combined, out)
+    for genome, records in genomes_to_records.items():
+        out_path = os.path.join(out_dir, f"{genome}.fa")
+        with open(out_path, "w") as out:
+            for header, seq in records:
+                out.write(f">{header}\n{seq}\n")

@@ -223,9 +223,10 @@ rule krepp_index:
         """
             (
             mkdir {output.krepp_idx}
-            for x in $(ls -1 {input.inseq}/* ); do
-                bash uDance/prepare_krepp_index_snkmk.sh $x {output.krepp_idx}/index_$(basename $x | cut -f1 -d".") {params.kmer_len} {params.minimizer_win} {params.partitions} {resources.cpus} {params.num_threads}
-            done
+            python uDance/extract_genomes.py {input.inseq} {resources.cpus}
+            find . -type f \( -wholename '{input.inseq}/*.fasta' -o -wholename '{input.inseq}/*.fa' \) -print0 | xargs -0 rm -f
+            for x in $(ls -1 {input.inseq}/genomes/* ); do echo -e "$(basename $x | cut -f1 -d".")\t$x" >> {input.inseq}/input_genomes.tsv; done
+            bash uDance/prepare_krepp_index_snkmk.sh {input.inseq}/input_genomes.tsv {output.krepp_idx} {params.kmer_len} {params.minimizer_win} {params.partitions} {resources.cpus} {params.num_threads}
             )        
         """
 
@@ -243,7 +244,7 @@ rule placement:
         """
             (
             mkdir {output.j}
-            ls -1 {input.qry}/* | xargs -I{{}} -P{resources.cpus} bash -c 'krepp place -i {input.krepp_idx}/index_$(basename "$1" | cut -f1 -d'.') -q {{}} -t {input.tre} -o {output.j}/$(basename "$1" | cut -f1 -d'.').jplace --num-threads {params.num_threads}' _ {{}}
+            ls -1 {input.qry}/* | xargs -I{{}} -P{resources.cpus} bash -c 'krepp place -i {input.krepp_idx} -q {{}} -t {input.tre} -o {output.j}/$(basename "$1" | cut -f1 -d'.').jplace --num-threads {params.num_threads} --multi' _ {{}}
             ) >> {udance_logpath} 2>&1            
         """
 
@@ -257,7 +258,7 @@ rule jest_analysis:
          kernel_alpha = f'--kernel-alpha {config["JEST_config"]["kernel_alpha"]}' if config["JEST_config"].get("method", "") == "exponential_mode" else "",
          get_error = "--get-error" if config["JEST_config"].get("get_error", False) else "",
          edge_error = "--edge-error" if config["JEST_config"].get("edge_error", False) else "",
-         multicopy = "--multicopy" if config["JEST_config"].get("multicopy") else "",
+         multicopy = "--multi-copy" if config["JEST_config"].get("multicopy") else "",
          genome_mapper = config["JEST_config"]["genome_mapper"],
          num_threads = config["JEST_config"]["num_threads"],
          pre_filter_flag = "--pre-filter" if config["JEST_config"].get("pre_filter", False) else "",
@@ -274,7 +275,7 @@ rule jest_analysis:
     shell:
         """
             (
-            python uDance/extract_genomes.py {input.jin} {resources.cpus}
+            python uDance/extract_genomes_post.py {input.jin} {resources.cpus}
             mkdir -p {output.jout}
             JEST subgenome-consensus -i {input.jin}/all_genomes.jplace {params.write_to_file} -o {output.jout}  {params.get_error} {params.edge_error} --num-threads {params.num_threads} --method {params.method} {params.kernel_alpha} {params.multicopy} --genome-map "{params.genome_mapper}" {params.pre_filter_flag} {params.pre_filter_alpha} {params.keep_all_if_empty} {params.post_filter_flag} {params.post_filter_alpha} {params.trials} {params.random_placements} {params.random_seed}  
             if [[ "{params.post_filter_flag}" == "--post-filter" ]]; then
